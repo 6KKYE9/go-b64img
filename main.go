@@ -8,16 +8,22 @@ import (
 	"strings"
 )
 
-// 把图片文件转成一段 base64 文本（方便贴进 HTML/JSON）
-// 反过来也能把 base64 文本还原成图片文件
+// 把文件转成一段 base64 文本（图片、任意二进制都行），反过来也能还原
 func main() {
-	decode := flag.Bool("d", false, "解码：把 base64 文本还原成图片文件")
+	decode := flag.Bool("d", false, "解码：把 base64 文本还原成文件")
+	urlSafe := flag.Bool("url", false, "用 URL-safe 字母表（把 +/ 换成 -_，方便放 URL）")
+	line := flag.Int("line", 0, "每多少字符换一行（0 表示不换行）")
 	flag.Parse()
 
 	args := flag.Args()
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "用法: go-b64img 图片.png   或   go-b64img -d 文本.txt 输出.png")
+		fmt.Fprintln(os.Stderr, "用法: go-b64img 文件   或   go-b64img -d 文本.txt 输出文件")
 		os.Exit(2)
+	}
+
+	enc := base64.StdEncoding
+	if *urlSafe {
+		enc = base64.URLEncoding
 	}
 
 	if *decode {
@@ -26,17 +32,22 @@ func main() {
 			fmt.Printf("读文本失败: %v\n", err)
 			os.Exit(1)
 		}
-		// 容忍 data:image/...;base64, 这种前缀
+		// 容忍 data:image/...;base64, 这种前缀，并自动判断 URL-safe
 		s := string(txt)
 		if i := indexBase64(s); i >= 0 {
 			s = s[i:]
 		}
-		data, err := base64.StdEncoding.DecodeString(trimSpace(s))
+		s = strings.TrimSpace(s)
+		dec := enc
+		if strings.ContainsAny(s, "-_") && !strings.ContainsAny(s, "+/") {
+			dec = base64.URLEncoding
+		}
+		data, err := dec.DecodeString(strings.ReplaceAll(s, "\n", ""))
 		if err != nil {
 			fmt.Printf("base64 解码失败: %v\n", err)
 			os.Exit(1)
 		}
-		out := "out.png"
+		out := "out.bin"
 		if len(args) > 1 {
 			out = args[1]
 		}
@@ -54,9 +65,24 @@ func main() {
 			fmt.Printf("%s: 读不到 (%v)\n", path, err)
 			continue
 		}
-		enc := base64.StdEncoding.EncodeToString(data)
-		fmt.Printf("== %s ==\n%s\n", path, enc)
+		encStr := enc.EncodeToString(data)
+		if *line > 0 {
+			encStr = wrapAt(encStr, *line)
+		}
+		fmt.Printf("== %s ==\n%s\n", path, encStr)
 	}
+}
+
+// wrapAt 每隔 n 个字符插一个换行
+func wrapAt(s string, n int) string {
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && i%n == 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func indexBase64(s string) int {
@@ -66,8 +92,4 @@ func indexBase64(s string) int {
 		return -1
 	}
 	return i + len(marker)
-}
-
-func trimSpace(s string) string {
-	return strings.TrimSpace(s)
 }

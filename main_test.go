@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -17,7 +18,7 @@ func TestRoundTrip(t *testing.T) {
 	txtPath := filepath.Join(dir, "t.txt")
 	os.WriteFile(txtPath, []byte(enc), 0644)
 
-	data, err := base64.StdEncoding.DecodeString(trimSpace(enc))
+	data, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(enc, "\n", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,5 +39,29 @@ func TestIndexBase64(t *testing.T) {
 	}
 	if i := indexBase64("没有前缀"); i != -1 {
 		t.Fatalf("无前缀应返回 -1，实际 %d", i)
+	}
+}
+
+func TestWrapAt(t *testing.T) {
+	if got := wrapAt("abcdef", 3); got != "abc\ndef" {
+		t.Fatalf("换行不对: %q", got)
+	}
+}
+
+func TestURLSafeRoundTrip(t *testing.T) {
+	// 造含 +/ 的数据，URL-safe 编码不应出现 +/，且能还原
+	data := []byte{0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA}
+	enc := base64.URLEncoding.EncodeToString(data)
+	if strings.ContainsAny(enc, "+/") {
+		t.Fatalf("URL-safe 编码不该有 +/ : %s", enc)
+	}
+	dec, err := base64.URLEncoding.DecodeString(enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range data {
+		if dec[i] != data[i] {
+			t.Fatalf("还原不一致 at %d", i)
+		}
 	}
 }
