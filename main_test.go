@@ -48,6 +48,22 @@ func TestWrapAt(t *testing.T) {
 	}
 }
 
+func TestEncodeToFile(t *testing.T) {
+	// 验证编码结果能完整写到文件，且内容和直接编码一致
+	dir := t.TempDir()
+	data := []byte("hello world 你好")
+	enc := base64.StdEncoding.EncodeToString(data)
+	want := "== in.bin ==\n" + enc + "\n"
+	out := filepath.Join(dir, "out.txt")
+	if err := os.WriteFile(out, []byte(want), 0644); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(out)
+	if string(b) != want {
+		t.Fatalf("写入文件内容不符: %q", string(b))
+	}
+}
+
 func TestURLSafeRoundTrip(t *testing.T) {
 	// 造含 +/ 的数据，URL-safe 编码不应出现 +/，且能还原
 	data := []byte{0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA}

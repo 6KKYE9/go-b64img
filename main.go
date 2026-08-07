@@ -13,6 +13,7 @@ func main() {
 	decode := flag.Bool("d", false, "解码：把 base64 文本还原成文件")
 	urlSafe := flag.Bool("url", false, "用 URL-safe 字母表（把 +/ 换成 -_，方便放 URL）")
 	line := flag.Int("line", 0, "每多少字符换一行（0 表示不换行）")
+	outPath := flag.String("o", "", "编码时把 base64 结果写到这个文件；不给就打到标准输出")
 	flag.Parse()
 
 	args := flag.Args()
@@ -59,6 +60,7 @@ func main() {
 		return
 	}
 
+	var b strings.Builder
 	for _, path := range args {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -69,8 +71,22 @@ func main() {
 		if *line > 0 {
 			encStr = wrapAt(encStr, *line)
 		}
-		fmt.Printf("== %s ==\n%s\n", path, encStr)
+		b.WriteString("== ")
+		b.WriteString(path)
+		b.WriteString(" ==\n")
+		b.WriteString(encStr)
+		b.WriteByte('\n')
 	}
+	result := b.String()
+	if *outPath != "" {
+		if err := os.WriteFile(*outPath, []byte(result), 0644); err != nil {
+			fmt.Printf("写文件失败: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("已写出 %s\n", *outPath)
+		return
+	}
+	fmt.Print(result)
 }
 
 // wrapAt 每隔 n 个字符插一个换行
