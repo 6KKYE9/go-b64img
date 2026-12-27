@@ -1,3 +1,3 @@
 module go-b64img
 
-go 1.26.1
+go 1.25
